@@ -1,0 +1,447 @@
+<!DOCTYPE html> //Indica al browser che il documento usa HTML5.
+<html lang="it"> //lingua italiana 
+<head>
+<meta charset="UTF-8">
+<title>PAC-GAME</title>
+<style> 
+  * { margin: 0; padding: 0; box-sizing: border-box; } 
+  body {
+    background: #000;
+    color: #fff;
+    font-family: monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+  }
+  h1 { color: #ff0; font-size: 2rem; letter-spacing: 4px; margin-bottom: 10px; }
+  #info { margin-bottom: 8px; font-size: 1.1rem; }
+  #score-box { color: #ff0; font-size: 1.2rem; margin-bottom: 6px; }
+  canvas { border: 2px solid #00f; display: block; }
+  #menu {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    margin-top: 20px;
+  }
+  #menu p { font-size: 1.1rem; color: #aaa; }
+  .map-btn {
+    padding: 12px 36px;
+    font-size: 1.1rem;
+    font-family: monospace;
+    background: #000;
+    color: #ff0;
+    border: 2px solid #ff0;
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .map-btn:hover { background: #ff0; color: #000; }
+  #gameover {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-top: 16px;
+  }
+  #gameover p { font-size: 1.3rem; color: #f44; }
+  #gameover span { color: #ff0; font-size: 1rem; }
+  .restart-btn {
+    padding: 10px 28px;
+    font-size: 1rem;
+    font-family: monospace;
+    background: #000;
+    color: #0f0;
+    border: 2px solid #0f0;
+    cursor: pointer;
+    letter-spacing: 2px;
+  }
+  .restart-btn:hover { background: #0f0; color: #000; }
+  #controls { margin-top: 10px; color: #555; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+
+<h1>PAC-GAME</h1>
+<div id="score-box">PUNTEGGIO: <span id="score">0</span> &nbsp;|&nbsp; VITE: <span id="lives">3</span></div>
+
+<div id="menu">
+  <p>Scegli la mappa:</p>
+  <button class="map-btn" onclick="startGame(1)">🗺 MAPPA 1 — Classica</button>
+  <button class="map-btn" onclick="startGame(2)">🗺 MAPPA 2 — Labirinto</button>
+</div>
+
+<canvas id="canvas" style="display:none"></canvas>
+
+<div id="gameover">
+  <p id="go-text">GAME OVER</p>
+  <span id="final-score"></span>
+  <button class="restart-btn" onclick="showMenu()">↩ MENU</button>
+</div>
+
+<div id="controls">Frecce / WASD per muoversi</div>
+
+<script>
+const CELL = 20;
+
+// 0=vuoto(con punto), 1=muro, 2=vuoto(senza punto), 3=fantasma_home, 4=power pellet
+const MAP1 = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+  [1,4,1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1,4,1],
+  [1,0,1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,0,1,0,1,1,1,1,1,1,1,0,1,0,1,1,0,1],
+  [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],
+  [1,1,1,1,0,1,1,1,2,2,2,2,2,1,1,1,0,1,1,1,1],
+  [1,1,1,1,0,1,2,2,3,3,3,3,3,2,2,1,0,1,1,1,1],
+  [1,1,1,1,0,1,2,1,1,1,1,1,1,1,2,1,0,1,1,1,1],
+  [2,2,2,2,0,2,2,1,3,3,3,3,3,1,2,2,0,2,2,2,2],
+  [1,1,1,1,0,1,2,1,1,1,1,1,1,1,2,1,0,1,1,1,1],
+  [1,1,1,1,0,1,2,2,2,2,2,2,2,2,2,1,0,1,1,1,1],
+  [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1,0,1],
+  [1,4,0,1,0,0,0,0,0,0,2,0,0,0,0,0,0,1,0,4,1],
+  [1,1,0,1,0,1,0,1,1,1,1,1,1,1,0,1,0,1,0,1,1],
+  [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],
+  [1,0,1,1,1,1,1,1,0,1,1,1,0,1,1,1,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+
+const MAP2 = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,1,1,1,0,1,1,1,1,0,1,1,1,0,1],
+  [1,4,1,3,1,0,1,3,3,1,0,1,3,3,1,0,1,3,1,4,1],
+  [1,0,1,1,1,0,1,1,1,1,0,1,1,1,1,0,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,1,0,1],
+  [1,0,0,0,1,0,1,0,0,0,2,0,0,0,1,0,1,0,0,0,1],
+  [1,1,1,0,1,0,1,0,1,1,2,1,1,0,1,0,1,0,1,1,1],
+  [2,2,2,0,0,0,0,0,1,3,3,3,1,0,0,0,0,0,2,2,2],
+  [1,1,1,0,1,0,1,0,1,1,2,1,1,0,1,0,1,0,1,1,1],
+  [1,0,0,0,1,0,1,0,0,0,2,0,0,0,1,0,1,0,0,0,1],
+  [1,0,1,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,1,1,1,0,1,1,1,1,0,1,1,1,0,1],
+  [1,4,1,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,1,4,1],
+  [1,0,1,0,1,1,0,1,0,1,0,1,0,1,0,1,1,0,1,0,1],
+  [1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1],
+  [1,0,1,1,1,0,1,1,0,1,1,1,0,1,1,0,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+
+const MAPS = [null, MAP1, MAP2];
+
+let canvas, ctx;
+let map, rows, cols;
+let pac, ghosts, dots, powers;
+let score, lives, gameLoop, dir, nextDir;
+let powered, powerTimer;
+let gameRunning = false;
+let currentMap = 1;
+
+function showMenu() {
+  document.getElementById('menu').style.display = 'flex';
+  document.getElementById('canvas').style.display = 'none';
+  document.getElementById('gameover').style.display = 'none';
+  document.getElementById('score').textContent = 0;
+  document.getElementById('lives').textContent = 3;
+  if (gameLoop) clearInterval(gameLoop);
+  gameRunning = false;
+}
+
+function startGame(mapNum) {
+  currentMap = mapNum;
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('gameover').style.display = 'none';
+  document.getElementById('canvas').style.display = 'block';
+  initGame();
+}
+
+function initGame() {
+  canvas = document.getElementById('canvas');
+  ctx = canvas.getContext('2d');
+
+  // Deep copy mappa
+  map = MAPS[currentMap].map(row => [...row]);
+  rows = map.length;
+  cols = map[0].length;
+  canvas.width = cols * CELL;
+  canvas.height = rows * CELL;
+
+  // Conta punti
+  dots = 0;
+  powers = 0;
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      if (map[r][c] === 0) dots++;
+      if (map[r][c] === 4) powers++;
+    }
+
+  score = 0;
+  lives = 3;
+  powered = false;
+  powerTimer = 0;
+
+  document.getElementById('score').textContent = 0;
+  document.getElementById('lives').textContent = 3;
+
+  // Posizione pac-man (centro basso)
+  pac = { r: 15, c: 10, mr: 0, mc: 0, mouth: 0, mouthDir: 1 };
+  dir = { r: 0, c: 0 };
+  nextDir = { r: 0, c: 0 };
+
+  // Fantasmi
+  ghosts = [
+    { r: 8, c: 8, mr: 0, mc: 0, color: '#f00', dr: 0, dc: -1 },
+    { r: 8, c: 12, mr: 0, mc: 0, color: '#f90', dr: 0, dc: 1 },
+    { r: 10, c: 9, mr: 0, mc: 0, color: '#f0f', dr: -1, dc: 0 },
+    { r: 10, c: 11, mr: 0, mc: 0, color: '#0ff', dr: 1, dc: 0 },
+  ];
+
+  if (gameLoop) clearInterval(gameLoop);
+  gameRunning = true;
+  gameLoop = setInterval(update, 120);
+}
+
+function canMove(r, c) {
+  if (r < 0 || r >= rows) return true; // tunnel orizzontale
+  if (c < 0) c = cols - 1;
+  if (c >= cols) c = 0;
+  return map[r][c] !== 1;
+}
+
+function wrapCol(c) {
+  if (c < 0) return cols - 1;
+  if (c >= cols) return 0;
+  return c;
+}
+
+function update() {
+  // Prova nextDir
+  let nr = pac.r + nextDir.r;
+  let nc = wrapCol(pac.c + nextDir.mc !== undefined ? pac.c + nextDir.c : pac.c + nextDir.c);
+  if (canMove(pac.r + nextDir.r, pac.c + nextDir.c)) {
+    dir = { ...nextDir };
+  }
+
+  // Muovi pac
+  let pr = pac.r + dir.r;
+  let pc = wrapCol(pac.c + dir.c);
+  if (canMove(pr, pc)) {
+    pac.r = pr < 0 ? rows - 1 : pr >= rows ? 0 : pr;
+    pac.c = pc;
+  }
+
+  // Raccogli punti
+  if (map[pac.r][pac.c] === 0) {
+    map[pac.r][pac.c] = 2;
+    score += 10;
+    dots--;
+    document.getElementById('score').textContent = score;
+  }
+  if (map[pac.r][pac.c] === 4) {
+    map[pac.r][pac.c] = 2;
+    score += 50;
+    dots--;
+    powered = true;
+    powerTimer = 30;
+    document.getElementById('score').textContent = score;
+  }
+
+  // Power timer
+  if (powered) {
+    powerTimer--;
+    if (powerTimer <= 0) powered = false;
+  }
+
+  // Muovi fantasmi (semplice)
+  for (let g of ghosts) {
+    let tries = 0;
+    while (tries < 4) {
+      let gr = g.r + g.dr;
+      let gc = wrapCol(g.c + g.dc);
+      if (canMove(gr, gc) && map[gr < 0 ? rows-1 : gr >= rows ? 0 : gr][gc] !== 3) {
+        g.r = gr < 0 ? rows - 1 : gr >= rows ? 0 : gr;
+        g.c = gc;
+        break;
+      } else {
+        // Cambia direzione random
+        let dirs = [{r:-1,c:0},{r:1,c:0},{r:0,c:-1},{r:0,c:1}];
+        let d = dirs[Math.floor(Math.random() * 4)];
+        g.dr = d.r; g.dc = d.c;
+        tries++;
+      }
+    }
+  }
+
+  // Collisioni fantasmi
+  for (let g of ghosts) {
+    if (g.r === pac.r && g.c === pac.c) {
+      if (powered) {
+        // Mangia fantasma
+        g.r = 8; g.c = 9 + Math.floor(Math.random()*3);
+        score += 200;
+        document.getElementById('score').textContent = score;
+      } else {
+        loseLife();
+        return;
+      }
+    }
+  }
+
+  // Vittoria
+  if (dots <= 0) {
+    clearInterval(gameLoop);
+    gameRunning = false;
+    document.getElementById('go-text').textContent = '🎉 HAI VINTO!';
+    document.getElementById('go-text').style.color = '#ff0';
+    document.getElementById('final-score').textContent = 'Punteggio: ' + score;
+    document.getElementById('gameover').style.display = 'flex';
+    return;
+  }
+
+  // Animazione bocca
+  pac.mouth += 15 * pac.mouthDir;
+  if (pac.mouth >= 30 || pac.mouth <= 0) pac.mouthDir *= -1;
+
+  draw();
+}
+
+function loseLife() {
+  lives--;
+  document.getElementById('lives').textContent = lives;
+  if (lives <= 0) {
+    clearInterval(gameLoop);
+    gameRunning = false;
+    document.getElementById('go-text').textContent = '💀 GAME OVER';
+    document.getElementById('go-text').style.color = '#f44';
+    document.getElementById('final-score').textContent = 'Punteggio: ' + score;
+    document.getElementById('gameover').style.display = 'flex';
+  } else {
+    // Reset posizioni
+    pac.r = 15; pac.c = 10;
+    dir = { r: 0, c: 0 };
+    nextDir = { r: 0, c: 0 };
+    ghosts[0].r = 8; ghosts[0].c = 8;
+    ghosts[1].r = 8; ghosts[1].c = 12;
+    ghosts[2].r = 10; ghosts[2].c = 9;
+    ghosts[3].r = 10; ghosts[3].c = 11;
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Mappa
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let x = c * CELL, y = r * CELL;
+      let v = map[r][c];
+      if (v === 1) {
+        ctx.fillStyle = '#00c';
+        ctx.fillRect(x, y, CELL, CELL);
+        ctx.strokeStyle = '#00f';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x+1, y+1, CELL-2, CELL-2);
+      } else if (v === 0) {
+        ctx.fillStyle = '#ff0';
+        ctx.beginPath();
+        ctx.arc(x + CELL/2, y + CELL/2, 2, 0, Math.PI*2);
+        ctx.fill();
+      } else if (v === 4) {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(x + CELL/2, y + CELL/2, 5, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Pac-Man
+  let px = pac.c * CELL + CELL/2;
+  let py = pac.r * CELL + CELL/2;
+  let angle = Math.atan2(dir.r, dir.c);
+  let mouth = pac.mouth * Math.PI / 180;
+
+  ctx.fillStyle = '#ff0';
+  ctx.beginPath();
+  if (mouth > 0.05) {
+    ctx.moveTo(px, py);
+    ctx.arc(px, py, CELL/2 - 1, angle + mouth/2, angle + Math.PI*2 - mouth/2);
+    ctx.closePath();
+  } else {
+    ctx.arc(px, py, CELL/2 - 1, 0, Math.PI*2);
+  }
+  ctx.fill();
+
+  // Fantasmi
+  for (let g of ghosts) {
+    let gx = g.c * CELL;
+    let gy = g.r * CELL;
+    let col = powered ? '#44f' : g.color;
+    ctx.fillStyle = col;
+
+    // Corpo fantasma: semicerchio + ondulato
+    ctx.beginPath();
+    ctx.arc(gx + CELL/2, gy + CELL/2, CELL/2 - 1, Math.PI, 0);
+    ctx.lineTo(gx + CELL - 1, gy + CELL - 1);
+    // Ondine base
+    for (let i = 3; i >= 0; i--) {
+      ctx.arc(gx + (i+0.5) * (CELL/4), gy + CELL - 1, CELL/8, 0, Math.PI, true);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Occhi
+    if (!powered) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(gx+CELL/2-3, gy+CELL/2-2, 3, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(gx+CELL/2+3, gy+CELL/2-2, 3, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#00f';
+      ctx.beginPath(); ctx.arc(gx+CELL/2-3+g.dc, gy+CELL/2-2+g.dr, 1.5, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(gx+CELL/2+3+g.dc, gy+CELL/2-2+g.dr, 1.5, 0, Math.PI*2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(gx+CELL/2-3, gy+CELL/2-1, 2, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(gx+CELL/2+3, gy+CELL/2-1, 2, 0, Math.PI*2); ctx.fill();
+    }
+  }
+}
+
+// Input
+document.addEventListener('keydown', e => {
+  if (!gameRunning) return;
+  const k = e.key;
+  if (k === 'ArrowUp' || k === 'w' || k === 'W')      nextDir = { r: -1, c: 0 };
+  else if (k === 'ArrowDown' || k === 's' || k === 'S') nextDir = { r: 1, c: 0 };
+  else if (k === 'ArrowLeft' || k === 'a' || k === 'A') nextDir = { r: 0, c: -1 };
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') nextDir = { r: 0, c: 1 };
+  e.preventDefault();
+});
+
+// Mobile touch swipe
+let touchSX, touchSY;
+document.addEventListener('touchstart', e => {
+  touchSX = e.touches[0].clientX;
+  touchSY = e.touches[0].clientY;
+});
+document.addEventListener('touchend', e => {
+  if (!gameRunning) return;
+  let dx = e.changedTouches[0].clientX - touchSX;
+  let dy = e.changedTouches[0].clientY - touchSY;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    nextDir = dx > 0 ? { r: 0, c: 1 } : { r: 0, c: -1 };
+  } else {
+    nextDir = dy > 0 ? { r: 1, c: 0 } : { r: -1, c: 0 };
+  }
+});
+</script>
+</body>
+</html>
